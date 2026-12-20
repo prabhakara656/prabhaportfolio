@@ -4,6 +4,7 @@ import type { Session, SupabaseClient } from "@supabase/supabase-js";
 import { COLLECTIONS, DEFAULTS, FORMS, list, text, type Collection, type Content, type Field, type Item, type Settings, type Value } from "@/lib/content";
 import { withDefaults } from "@/lib/data";
 import { browserClient } from "@/lib/supabase";
+import { HeroVideo } from "./Interactive";
 import { checkResume, matchJob, score } from "@/lib/ats";
 
 type Message = { id: string; name: string; email: string; message: string; read: boolean; created_at: string };
@@ -20,7 +21,8 @@ export default function Admin() {
       <p>The database is not connected yet. Add NEXT_PUBLIC_SUPABASE_URL and NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY to this project in Vercel, then redeploy.</p>
       <a href="/">Back to the portfolio</a></main>
   );
-  return <Gate db={db} />;
+  /* The video sits above the sign-in step, so it plays once and does not restart after signing in. */
+  return <><div className="admin-bg"><HeroVideo src={DEFAULTS.settings.heroVideo} poster={DEFAULTS.settings.heroPoster} calm={false} /></div><Gate db={db} /></>;
 }
 
 function Gate({ db }: { db: SupabaseClient }) {
@@ -103,6 +105,7 @@ function Password({ db, done }: { db: SupabaseClient; done?: () => void }) {
 
 function Panel({ db, session }: { db: SupabaseClient; session: Session }) {
   const [tab, setTab] = useState<Tab>("profile");
+  const [menu, setMenu] = useState(false);
   const [content, setContent] = useState<Content>();
   const [empty, setEmpty] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -204,9 +207,10 @@ function Panel({ db, session }: { db: SupabaseClient; session: Session }) {
   }
   return (
     <div className="admin">
-      <aside><p className="admin-name">Portfolio admin</p>
-        <nav aria-label="Admin">{names.map(([k, n]) => <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => open(k)}>{n}</button>)}</nav>
-        <p className="aside-links"><a href="/" target="_blank">View site</a><a href="/resume.pdf" target="_blank">View resume</a><button onClick={() => db.auth.signOut()}>Sign out</button></p></aside>
+      <aside className={menu ? "open" : ""}><p className="admin-name">Portfolio admin</p>
+        <button className="menu-button" aria-expanded={menu} aria-controls="admin-menu" onClick={() => setMenu(!menu)}><i aria-hidden="true" />{menu ? "Close" : "Menu"}</button>
+        <nav id="admin-menu" aria-label="Admin">{names.map(([k, n]) => <button key={k} aria-current={tab === k ? "page" : undefined} onClick={() => { open(k); setMenu(false); }}>{n}</button>)}</nav>
+        <p className="aside-links"><a href="/" target="_blank">View site</a><a href="/resume.pdf" target="_blank">View resume</a><a href="/resume.pdf?download">Download resume</a><button onClick={() => db.auth.signOut()}>Sign out</button></p></aside>
       <main>{view}</main>
       <p role="status" className={`toast ${toast ? "show" : ""} ${toast?.bad ? "bad" : ""}`}>{toast?.text}</p>
     </div>
@@ -316,7 +320,7 @@ function Resume({ content }: { content: Content }) {
   const [advert, setAdvert] = useState("");
   const m = useMemo(() => matchJob(content, advert), [content, advert]);
   return (
-    <section><div className="bar"><h1>Resume check</h1><a className="button" href="/resume.pdf" target="_blank">Open resume</a></div>
+    <section><div className="bar"><h1>Resume check</h1><span className="move"><a href="/resume.pdf" target="_blank">View resume</a><a className="button" href="/resume.pdf?download">Download resume</a></span></div>
       <p className="total"><strong>{score(checks)}</strong> out of 100</p>
       <p>This checks the things resume scanners commonly look for. Each employer's scanner scores differently, so match the resume to each job below.</p>
       <ul className="rows checks">{checks.map((c) => <li key={c.label} className={c.pass ? "" : "todo"}><div className="grow"><strong>{c.label}</strong><small>{c.pass ? "Done" : c.fix}</small></div><span>{c.pass ? c.points : 0}/{c.points}</span></li>)}</ul>

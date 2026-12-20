@@ -1,6 +1,6 @@
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import { href, list, of, text, type Content, type Item, type Section } from "@/lib/content";
-import { ContactForm, HeroVideo, Surface, Tilt } from "./Interactive";
+import { ContactForm, HeroVideo, Menu, Surface, Tilt } from "./Interactive";
 
 const Out = ({ to, children, className }: { to: string; children: ReactNode; className?: string }) => {
   const url = href(to);
@@ -33,7 +33,7 @@ export default function Site({ content }: { content: Content }) {
     education: () => {
       const g = of(content, "education");
       return g.length ? <ol className={`steps ${g.length > 5 ? "many" : ""}`}>{g.map((i, n) => (
-        <li key={i.id} className={n === 0 ? "now" : ""} style={{ "--up": g.length - 1 - n, "--tint": `${8 + (g.length - 1 - n) * 8}%` } as CSSProperties}>
+        <li key={i.id} className={n === 0 ? "now" : ""} style={{ "--up": g.length - 1 - n } as CSSProperties}>
           <p className="year">{text(i, "period")}</p><h3>{text(i, "degree")}</h3>{text(i, "field") && <p className="field">{text(i, "field")}</p>}
           <p className="school">{text(i, "school")}</p>{text(i, "score") && <p className="mark">{text(i, "score")}</p>}</li>))}</ol> : null;
     },
@@ -49,23 +49,21 @@ export default function Site({ content }: { content: Content }) {
   const surfaceBefore = shown.some((x) => x.key === "skills") ? "skills" : shown.at(-1)?.key;
   return (
     <div className="site" style={{ "--accent": s.accent, "--highlight": s.highlight } as CSSProperties}>
+      {video && <div className="watermark"><HeroVideo src={video} poster={href(s.heroPoster)} calm={calm} /></div>}
       <a className="skip" href="#main">Skip to content</a>
       <header className="top"><a className="brand" href="#main">{logo && <img src={logo} alt="" width={40} height={40} />}{s.name}</a>
-        <nav aria-label="Sections">{shown.map((x) => <a key={x.key} href={`#${x.key}`}>{x.title}</a>)}</nav></header>
+        <Menu links={shown.map((x) => ({ key: x.key, title: x.title }))} /></header>
       <main id="main">
-        <div className={`stage ${video ? "with-video" : ""}`}>
-          {video && <HeroVideo src={video} poster={href(s.heroPoster)} calm={calm} />}
           <section className="hero">
             <div className="hero-copy"><h1>{s.name}</h1><p className="headline">{s.headline}</p><p className="role">{s.role}{s.available && s.availableText ? `. ${s.availableText}.` : "."}</p>
-              <p className="actions"><a className="button" href="/resume.pdf">Download resume</a><a className="button quiet" href="#contact">Contact me</a></p></div>
+              <p className="actions"><a className="button" href="/resume.pdf?download">Download resume</a><a className="button quiet" href="/resume.pdf" target="_blank">View resume</a><a className="button quiet" href="#contact">Contact me</a></p></div>
             {photo && <Tilt calm={calm} className="portrait"><img src={photo} alt={`Portrait of ${s.name}`} width={384} height={438} fetchPriority="high" /></Tilt>}
           </section>
-        </div>
         {shown.map((x) => <Fragment key={x.key}>
           {s.show3d && x.key === surfaceBefore && <div className="landscape"><Surface accent={s.accent} highlight={s.highlight} calm={calm} /><p>Gradient descent, the way a model learns. Click the surface to drop the ball somewhere new.</p></div>}
           <section className="block" id={x.key}><h2>{x.title}</h2><div>{x.node}</div></section></Fragment>)}
       </main>
-      <footer><p className="brand">{logo && <img src={logo} alt="" width={40} height={40} />}{s.name}</p><a href="/resume.pdf">Resume (PDF)</a></footer>
+      <footer><p className="brand">{logo && <img src={logo} alt="" width={40} height={40} />}{s.name}</p><p className="footer-links"><a href="/resume.pdf" target="_blank">View resume</a><a href="/resume.pdf?download">Download resume</a></p></footer>
     </div>
   );
 }

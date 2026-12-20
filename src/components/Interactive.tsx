@@ -28,6 +28,36 @@ export function HeroVideo({ src, poster, calm }: { src: string; poster: string; 
   );
 }
 
+/** One row of links on wide screens, a Menu button with a panel on small ones. Marks the section being read. */
+export function Menu({ links }: { links: { key: string; title: string }[] }) {
+  const [open, setOpen] = useState(false);
+  const [here, setHere] = useState("");
+  const keys = links.map((l) => l.key).join(" ");
+  useEffect(() => {
+    const all = keys.split(" ");
+    const read = () => {
+      const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+      const passed = all.filter((k) => (document.getElementById(k)?.getBoundingClientRect().top ?? Infinity) < innerHeight * 0.3);
+      setHere((atEnd && scrollY > 0 ? all.at(-1) : passed.at(-1)) ?? "");
+    };
+    read();
+    addEventListener("scroll", read, { passive: true });
+    addEventListener("resize", read);
+    return () => { removeEventListener("scroll", read); removeEventListener("resize", read); };
+  }, [keys]);
+  useEffect(() => {
+    if (!open) return;
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const away = (e: globalThis.PointerEvent) => { if (!(e.target as Element).closest(".top")) setOpen(false); };
+    addEventListener("keydown", key); addEventListener("pointerdown", away);
+    return () => { removeEventListener("keydown", key); removeEventListener("pointerdown", away); };
+  }, [open]);
+  return <>
+    <button className="menu-button" aria-expanded={open} aria-controls="site-menu" onClick={() => setOpen(!open)}><i aria-hidden="true" />{open ? "Close" : "Menu"}</button>
+    <nav id="site-menu" aria-label="Sections" className={open ? "open" : ""}>{links.map((l) => <a key={l.key} href={`#${l.key}`} aria-current={here === l.key ? "true" : undefined} onClick={() => setOpen(false)}>{l.title}</a>)}</nav>
+  </>;
+}
+
 export function Tilt({ children, className = "", calm }: { children: ReactNode; className?: string; calm: boolean }) {
   const move = (e: PointerEvent<HTMLDivElement>) => {
     if (calm || e.pointerType === "touch" || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
