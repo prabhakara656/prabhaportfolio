@@ -1,6 +1,6 @@
 import { Document, Link, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
 import type { ReactNode } from "react";
-import { href, list, of, text, type Content, type Item } from "@/lib/content";
+import { href, list, of, text, type Content, type Item, type ResumeSection } from "@/lib/content";
 
 /* One column, standard fonts, plain headings and real text: what resume scanners read reliably. */
 const st = StyleSheet.create({
@@ -38,34 +38,36 @@ export default function ResumePdf({ content }: { content: Content }) {
   const s = content.settings;
   const get = (k: Item["collection"]) => of(content, k, true);
   const links = [s.linkedin, s.github, s.website].map(href).filter(Boolean);
-  const exp = get("experience"), proj = get("projects"), skills = get("skills"), edu = get("education"), cert = get("certifications"), extra = get("extras");
+  const skills = get("skills");
+  /* Keep each entry's title, place and date together; order, headings and visibility come from the admin. */
+  const body: Record<ResumeSection["key"], () => ReactNode> = {
+    summary: () => s.resumeSummary.trim() ? <Text>{clean(s.resumeSummary)}</Text> : null,
+    skills: () => skills.map((i) => <Text key={i.id}><Text style={st.b}>{clean(text(i, "group"))}: </Text>{clean(list(i, "skills").join(", "))}</Text>),
+    experience: () => get("experience").map((i) => (
+      <View key={i.id} style={st.entry}><Head title={text(i, "role")} rest={[text(i, "company"), text(i, "location"), text(i, "period")]} /><Bullets rows={list(i, "bullets")} /></View>)),
+    projects: () => get("projects").map((i) => (
+      <View key={i.id} style={st.entry}><Head title={text(i, "name")} rest={[text(i, "period")]} />
+        {list(i, "tech").length > 0 && <Text>Technologies: {clean(list(i, "tech").join(", "))}</Text>}
+        <Bullets rows={list(i, "bullets")} />
+        {[text(i, "live"), text(i, "code")].map(href).filter(Boolean).map((l) => <Link key={l} style={st.link} src={l}>{short(l)}</Link>)}</View>)),
+    education: () => get("education").map((i) => (
+      <View key={i.id} style={st.small} wrap={false}><Head title={join(text(i, "degree"), text(i, "field"))} rest={[text(i, "school"), text(i, "period"), text(i, "score")]} /></View>)),
+    certifications: () => get("certifications").map((i) => (
+      <View key={i.id} style={st.small} wrap={false}><Head title={text(i, "name")} rest={[text(i, "issuer"), text(i, "period")]} />{text(i, "description") ? <Text>{clean(text(i, "description"))}</Text> : null}</View>)),
+    extras: () => get("extras").map((i) => (
+      <View key={i.id} style={st.small} wrap={false}><Head title={text(i, "name")} rest={[text(i, "period")]} />{text(i, "description") ? <Text>{clean(text(i, "description"))}</Text> : null}</View>)),
+  };
   return (
     <Document title={`${s.name} Resume`} author={s.name} subject={s.resumeTitle} keywords={skills.flatMap((i) => list(i, "skills")).join(", ")}>
       <Page size="A4" style={st.page}>
         <Text style={st.name}>{clean(s.name)}</Text>
         <Text style={st.title}>{clean(s.resumeTitle)}</Text>
-        <Text style={st.contact}>{[s.location, s.phone, s.email].filter(Boolean).map(clean).join(" | ")}</Text>
+        <Text style={st.contact}>{[s.location, s.resumePhone ? s.phone : "", s.email].filter(Boolean).map(clean).join(" | ")}</Text>
         {links.length > 0 && <Text style={{ fontSize: 9.5 }}>{links.map((l, n) => <Text key={l}>{n ? " | " : ""}<Link style={st.link} src={l}>{short(l)}</Link></Text>)}</Text>}
-        {s.resumeSummary ? <Section title="Summary"><Text>{clean(s.resumeSummary)}</Text></Section> : null}
-        {skills.length > 0 && <Section title="Skills">{skills.map((i) => <Text key={i.id}><Text style={st.b}>{clean(text(i, "group"))}: </Text>{clean(list(i, "skills").join(", "))}</Text>)}</Section>}
-        {exp.length > 0 && <Section title="Experience">{exp.map((i) => (
-          <View key={i.id} style={st.entry}><Head title={text(i, "role")} rest={[text(i, "company"), text(i, "location"), text(i, "period")]} /><Bullets rows={list(i, "bullets")} /></View>
-        ))}</Section>}
-        {proj.length > 0 && <Section title="Projects">{proj.map((i) => (
-          <View key={i.id} style={st.entry}><Head title={text(i, "name")} rest={[text(i, "period")]} />
-            {list(i, "tech").length > 0 && <Text>Technologies: {clean(list(i, "tech").join(", "))}</Text>}
-            <Bullets rows={list(i, "bullets")} />
-            {[text(i, "live"), text(i, "code")].map(href).filter(Boolean).map((l) => <Link key={l} style={st.link} src={l}>{short(l)}</Link>)}</View>
-        ))}</Section>}
-        {edu.length > 0 && <Section title="Education">{edu.map((i) => (
-          <View key={i.id} style={st.small} wrap={false}><Head title={join(text(i, "degree"), text(i, "field"))} rest={[text(i, "school"), text(i, "period"), text(i, "score")]} /></View>
-        ))}</Section>}
-        {cert.length > 0 && <Section title="Certifications">{cert.map((i) => (
-          <View key={i.id} style={st.small} wrap={false}><Head title={text(i, "name")} rest={[text(i, "issuer"), text(i, "period")]} />{text(i, "description") ? <Text>{clean(text(i, "description"))}</Text> : null}</View>
-        ))}</Section>}
-        {extra.length > 0 && <Section title="Achievements">{extra.map((i) => (
-          <View key={i.id} style={st.small} wrap={false}><Head title={text(i, "name")} rest={[text(i, "period")]} />{text(i, "description") ? <Text>{clean(text(i, "description"))}</Text> : null}</View>
-        ))}</Section>}
+        {s.resumeSections.filter((x) => x.visible).map((x) => {
+          const inside = body[x.key]?.();
+          return inside && (!Array.isArray(inside) || inside.length > 0) ? <Section key={x.key} title={clean(x.title)}>{inside}</Section> : null;
+        })}
       </Page>
     </Document>
   );

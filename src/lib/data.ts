@@ -4,8 +4,8 @@ import { serverClient } from "./supabase";
 /** Merge saved settings over defaults so new fields and sections never go missing. */
 export const withDefaults = (saved: Partial<Settings> | null | undefined): Settings => {
   const s = { ...DEFAULTS.settings, ...(saved ?? {}) };
-  const have = new Set(s.sections.map((x) => x.key));
-  return { ...s, sections: [...s.sections, ...DEFAULTS.settings.sections.filter((x) => !have.has(x.key))] };
+  const fill = <T extends { key: string }>(now: T[], all: T[]) => [...now, ...all.filter((x) => !now.some((y) => y.key === x.key))];
+  return { ...s, sections: fill(s.sections, DEFAULTS.settings.sections), resumeSections: fill(s.resumeSections, DEFAULTS.settings.resumeSections) };
 };
 
 /** Published content. Uses the built-in copy until the admin has loaded content into Supabase. */

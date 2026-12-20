@@ -38,6 +38,7 @@ input[type=color]{height:2.9rem;padding:.25rem;cursor:pointer}
 .file-label{flex-basis:100%}
 .file img{width:90px;height:90px;object-fit:cover;object-position:top;border-radius:5px}
 .file>span:last-child{flex:1;display:grid;gap:.4rem}
+.note{max-width:65ch;margin-bottom:.7rem}
 .rows{display:grid;padding:0;margin:0 0 1rem;list-style:none;background:rgb(255 255 255/.62);border:1px solid rgb(255 255 255/.9);border-radius:6px}
 .rows li{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem 1rem;padding:.75rem 1rem}
 .rows li+li{border-top:1px solid rgb(27 42 74/.14)}

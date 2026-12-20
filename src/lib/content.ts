@@ -4,11 +4,12 @@ export type Value = string | boolean | string[];
 export type Item = { id: string; collection: Collection; data: Record<string, Value>; position: number; published: boolean };
 
 export type Section = { key: Collection | "about" | "contact"; title: string; visible: boolean };
+export type ResumeSection = { key: Collection | "summary"; title: string; visible: boolean };
 export type Settings = {
   name: string; role: string; headline: string; about: string; location: string;
   email: string; phone: string; showPhone: boolean; available: boolean; availableText: string;
   photo: string; logo: string; linkedin: string; github: string; cloudProfile: string; website: string;
-  resumeSummary: string; resumeTitle: string;
+  resumeSummary: string; resumeTitle: string; resumePhone: boolean; resumeSections: ResumeSection[];
   seoTitle: string; seoDescription: string;
   accent: string; highlight: string; show3d: boolean; showVideo: boolean; heroVideo: string; heroPoster: string; calmMotion: boolean;
   sections: Section[];
@@ -61,8 +62,10 @@ export const FORMS: Record<Collection, { one: string; title: string; fields: Fie
 
 export const text = (i: Item, k: string) => (typeof i.data[k] === "string" ? (i.data[k] as string) : "");
 export const list = (i: Item, k: string) => (Array.isArray(i.data[k]) ? (i.data[k] as string[]) : []);
+/** On the resume: the entry is ticked and its section is shown. */
+export const onPdf = (c: Content, i: Item) => i.data.onResume !== false && c.settings.resumeSections.some((x) => x.key === i.collection && x.visible);
 export const of = (c: Content, k: Collection, resume = false) =>
-  c.items.filter((i) => i.collection === k && i.published && (!resume || i.data.onResume !== false)).sort((a, b) => a.position - b.position);
+  c.items.filter((i) => i.collection === k && i.published && (!resume || onPdf(c, i))).sort((a, b) => a.position - b.position);
 
 /** Links typed in the admin: allow only web and mail addresses. */
 export const href = (raw: string) => {
@@ -88,6 +91,16 @@ export const DEFAULTS: Content = {
     cloudProfile: "https://www.cloudskillsboost.google/public_profiles/18bad5eb-bfc2-4f59-b0a9-2546e0d921bb", website: "",
     resumeTitle: "AI and Machine Learning Engineer (Entry Level)",
     resumeSummary: "Artificial Intelligence and Machine Learning undergraduate with a diploma in Mechanical Engineering, a 4-month AI internship at Learner's Byte and a 4-week data analytics traineeship at MedTourEasy. Built a browser-based AI chatbot and earned Google Cloud Skills Boost badges in cloud services, infrastructure and data management. Seeking an entry-level role in machine learning, AI development or data analytics.",
+    resumePhone: true,
+    resumeSections: [
+      { key: "summary", title: "Summary", visible: true },
+      { key: "skills", title: "Skills", visible: true },
+      { key: "experience", title: "Experience", visible: true },
+      { key: "projects", title: "Projects", visible: true },
+      { key: "education", title: "Education", visible: true },
+      { key: "certifications", title: "Certifications", visible: true },
+      { key: "extras", title: "Achievements", visible: true },
+    ],
     seoTitle: "Prabhakara H, AI and Machine Learning",
     seoDescription: "Portfolio and resume of Prabhakara H, an AI and Machine Learning undergraduate at SJC Institute of Technology.",
     accent: "#24508f", highlight: "#f0a22e", show3d: true, showVideo: true, heroVideo: "/evolution.mp4", heroPoster: "/evolution.jpg", calmMotion: false,

@@ -8,7 +8,7 @@ import { HeroVideo } from "./Interactive";
 import { checkResume, matchJob, score } from "@/lib/ats";
 
 type Message = { id: string; name: string; email: string; message: string; read: boolean; created_at: string };
-type Tab = "profile" | "layout" | Collection | "resume" | "messages" | "backup" | "account";
+type Tab = "profile" | "layout" | Collection | "resume" | "resumeEdit" | "messages" | "backup" | "account";
 type Act = (done: string, job: () => Promise<void>, publicChange?: boolean) => Promise<boolean>;
 type Common = { upload: (f: File) => Promise<string>; busy: boolean; touch: () => void; clear: () => void; notify: (t: string) => void };
 const fail = (e: { message: string } | null) => { if (e) throw new Error(e.message); };
@@ -176,7 +176,7 @@ function Panel({ db, session }: { db: SupabaseClient; session: Session }) {
   const unread = messages.filter((m) => !m.read).length;
   const names: [Tab, string][] = [
     ["profile", "Profile"], ["layout", "Sections and design"], ["experience", "Internships"], ["projects", "Projects"], ["skills", "Skills"],
-    ["certifications", "Certificates"], ["education", "Education"], ["extras", "Achievements"], ["resume", "Resume check"],
+    ["certifications", "Certificates"], ["education", "Education"], ["extras", "Achievements"], ["resumeEdit", "Resume"], ["resume", "Resume check"],
     ["messages", unread ? `Messages (${unread})` : "Messages"], ["backup", "Backup"], ["account", "Account"],
   ];
   const common: Common = { upload, busy, touch: () => { dirty.current = true; }, clear: () => { dirty.current = false; }, notify: (t) => setToast({ text: t, bad: true }) };
@@ -188,7 +188,8 @@ function Panel({ db, session }: { db: SupabaseClient; session: Session }) {
   );
   else if (content) {
     if (tab === "profile") view = <SettingsForm key="p" title="Profile" groups={PROFILE} settings={content.settings} save={(s) => act("Saved", () => putSettings(s))} {...common} />;
-    else if (tab === "layout") view = <SettingsForm key="l" title="Sections and design" groups={DESIGN} settings={content.settings} save={(s) => act("Saved", () => putSettings(s))} sections {...common} />;
+    else if (tab === "layout") view = <SettingsForm key="l" title="Sections and design" groups={DESIGN} settings={content.settings} save={(s) => act("Saved", () => putSettings(s))} sections="site" {...common} />;
+    else if (tab === "resumeEdit") view = <SettingsForm key="r" title="Resume" groups={RESUME} settings={content.settings} save={(s) => act("Saved", () => putSettings(s))} sections="resume" links={<a href="/resume.pdf" target="_blank">View resume</a>} {...common} />;
     else if (tab === "resume") view = <Resume content={content} />;
     else if (tab === "messages") view = <Messages rows={messages}
       mark={(m) => act(m.read ? "Marked as unread" : "Marked as read", async () => fail((await db.from("messages").update({ read: !m.read }).eq("id", m.id)).error), false)}
@@ -249,10 +250,10 @@ function Input({ field, value, set, upload, notify }: { field: Field; value: Val
 const F = (name: keyof Settings, label: string, type: Field["type"] = "text", help?: string): Field => ({ name, label, type, help });
 const PROFILE: [string, Field[]][] = [
   ["Introduction", [F("name", "Name"), F("role", "Role"), F("headline", "Headline"), F("location", "Location"), F("about", "About", "long"), F("photo", "Photo", "file"), F("logo", "Logo, used in the header and browser tab", "file"), F("available", "Show availability", "bool"), F("availableText", "Availability text")]],
-  ["Contact and links", [F("email", "Email"), F("phone", "Phone", "text", "Always printed on the resume."), F("showPhone", "Show phone on the website", "bool"), F("linkedin", "LinkedIn address", "text", "Example: https://www.linkedin.com/in/your-name"), F("github", "GitHub address"), F("cloudProfile", "Google Cloud profile"), F("website", "Other website")]],
-  ["Resume", [F("resumeTitle", "Job title"), F("resumeSummary", "Summary", "long", "30 to 80 words works best.")]],
+  ["Contact and links", [F("email", "Email"), F("phone", "Phone", "text", "Choose where it shows: the switch below for the website, and Resume for the PDF."), F("showPhone", "Show phone on the website", "bool"), F("linkedin", "LinkedIn address", "text", "Example: https://www.linkedin.com/in/your-name"), F("github", "GitHub address"), F("cloudProfile", "Google Cloud profile"), F("website", "Other website")]],
   ["Search results", [F("seoTitle", "Page title"), F("seoDescription", "Page description", "long")]],
 ];
+const RESUME: [string, Field[]][] = [["Top of the resume", [F("resumeTitle", "Job title"), F("resumeSummary", "Summary", "long", "30 to 80 words works best."), F("resumePhone", "Show phone on the resume", "bool")]]];
 const DESIGN: [string, Field[]][] = [["Video, 3D and motion", [F("showVideo", "Show the background video", "bool"), F("heroVideo", "Background video link", "text", "An MP4 address. It plays once and stops on its last frame."), F("heroPoster", "Still picture for visitors who turn motion off", "file"), F("show3d", "Show the 3D surface", "bool"), F("calmMotion", "Turn off animation", "bool")]]];
 
 const Move = ({ n, last, move, name }: { n: number; last: number; move: (n: number, by: number) => void; name: string }) => (
@@ -260,23 +261,28 @@ const Move = ({ n, last, move, name }: { n: number; last: number; move: (n: numb
     <button type="button" disabled={n === last} aria-label={`Move ${name} down`} onClick={() => move(n, 1)}>Down</button></span>
 );
 
-function SettingsForm({ title, groups, settings, save, sections, ...c }: { title: string; groups: [string, Field[]][]; settings: Settings; save: (s: Settings) => Promise<boolean>; sections?: boolean } & Common) {
+function SettingsForm({ title, groups, settings, save, sections, links, ...c }: { title: string; groups: [string, Field[]][]; settings: Settings; save: (s: Settings) => Promise<boolean>; sections?: "site" | "resume"; links?: ReactNode } & Common) {
   const [s, setS] = useState(settings);
   const set = (k: string, v: unknown) => { c.touch(); setS((o) => ({ ...o, [k]: v })); };
-  const move = (n: number, by: number) => { const a = [...s.sections]; [a[n], a[n + by]] = [a[n + by], a[n]]; set("sections", a); };
+  const key = sections === "resume" ? "resumeSections" : "sections";
+  const rows: { key: string; title: string; visible: boolean }[] = s[key];
+  const move = (n: number, by: number) => { const a = [...rows]; [a[n], a[n + by]] = [a[n + by], a[n]]; set(key, a); };
+  const change = (k: string, part: object) => set(key, rows.map((y) => (y.key === k ? { ...y, ...part } : y)));
   return (
     <form onSubmit={(e) => { e.preventDefault(); save(s); }}>
-      <div className="bar"><h1>{title}</h1><button className="button" disabled={c.busy}>Save changes</button></div>
+      <div className="bar"><h1>{title}</h1><span className="move">{links}<button className="button" disabled={c.busy}>Save changes</button></span></div>
       {sections && <>
-        <fieldset><legend>Sections</legend><ol className="rows">{s.sections.map((x, n) => (
+        <fieldset><legend>{sections === "resume" ? "Resume sections" : "Sections"}</legend>
+          {sections === "resume" && <p className="note">Set the order, heading and visibility of each section. Keep plain headings such as Experience and Skills, because resume scanners look for them.</p>}
+          <ol className="rows">{rows.map((x, n) => (
           <li key={x.key}>
-            <label className="check"><input type="checkbox" checked={x.visible} onChange={(e) => set("sections", s.sections.map((y) => (y.key === x.key ? { ...y, visible: e.target.checked } : y)))} />Show</label>
-            <input aria-label={`Title of ${x.key}`} value={x.title} onChange={(e) => set("sections", s.sections.map((y) => (y.key === x.key ? { ...y, title: e.target.value } : y)))} />
-            <Move n={n} last={s.sections.length - 1} move={move} name={x.title} /></li>
+            <label className="check"><input type="checkbox" checked={x.visible} onChange={(e) => change(x.key, { visible: e.target.checked })} />Show</label>
+            <input aria-label={`Title of ${x.key}`} value={x.title} required onChange={(e) => change(x.key, { title: e.target.value })} />
+            <Move n={n} last={rows.length - 1} move={move} name={x.title} /></li>
         ))}</ol></fieldset>
-        <fieldset><legend>Colours</legend><div className="fields">
+        {sections === "site" && <fieldset><legend>Colours</legend><div className="fields">
           <label>Main colour<input type="color" value={s.accent} onChange={(e) => set("accent", e.target.value)} /></label>
-          <label>Highlight colour<input type="color" value={s.highlight} onChange={(e) => set("highlight", e.target.value)} /></label></div></fieldset></>}
+          <label>Highlight colour<input type="color" value={s.highlight} onChange={(e) => set("highlight", e.target.value)} /></label></div></fieldset>}</>}
       {groups.map(([g, fields]) => (
         <fieldset key={g}><legend>{g}</legend><div className="fields">{fields.map((f) => (
           <Input key={f.name} field={f} value={s[f.name as keyof Settings] as Value} set={(v) => set(f.name, v)} upload={c.upload} notify={c.notify} />
